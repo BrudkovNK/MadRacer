@@ -38,17 +38,16 @@ Based on **D-LinkNet34** + combined loss (clDice + Tversky + Focal) + CatBoost p
 git clone https://github.com/BrudkovNK/MadRacer.git
 cd MadRacer
 
-## Зависимости
-`numpy`, `opencv-python`, `onnxruntime` (или `onnxruntime-gpu`), `rasterio`, `scikit-image`, `sknw`
+## Dependencies
+`numpy`, `opencv-python`, `onnxruntime` (or `onnxruntime-gpu`), `rasterio`, `scikit-image`, `sknw`
 
-## Запуск
-python main.py
-В папке validation должны быть tif файлы.
+## Execution
+Main Python file
+The validation process requires `.tif` files.
 
-python main.py
+Main Python file
 
-## Обучение
-python train.py
-В папке train и test должны быть маски и картинки дорог.
-
+## Training
+`train.py`
+The training and testing datasets must contain both masks and images.
 
