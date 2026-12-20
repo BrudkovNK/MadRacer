@@ -38,14 +38,6 @@ Based on **D-LinkNet34** + combined loss (clDice + Tversky + Focal) + CatBoost p
 git clone https://github.com/BrudkovNK/MadRacer.git
 cd MadRacer
 
-# Recommended: create virtual environment
-python -m venv venv
-source venv/bin/activate   # Linux/macOS
-# or
-venv\Scripts\activate      # Windows
-
-pip install -r requirements.txt
-
 ## Зависимости
 `numpy`, `opencv-python`, `onnxruntime` (или `onnxruntime-gpu`), `rasterio`, `scikit-image`, `sknw`
 
@@ -54,4 +46,9 @@ python main.py
 В папке validation должны быть tif файлы.
 
 python main.py
+
+## Обучение
+python train.py
+В папке train и test должны быть маски и картинки дорог.
+
 
