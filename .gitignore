@@ -9,6 +9,7 @@ train/
 weights/
 predictions/
 holes/
+validation/
 mask/
 tester/
 test/
@@ -20,7 +21,7 @@ synthetic_false_positives/
 *.pt
 *.cbm
 *.zip
-catboost_inf/
+catboost_info/
 log/
 .idea/
 .vscode/

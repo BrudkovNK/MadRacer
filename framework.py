@@ -1,82 +1,91 @@
 import torch
 import torch.nn as nn
-from torch.autograd import Variable as V
 
-import cv2
-import numpy as np
+from adamp import AdamP
+from config import config
 
-class MyFrame():
-    def __init__(self, net, loss, lr=2e-4, evalmode = False):
-        self.net = net().cuda()
-        self.net = torch.nn.DataParallel(self.net, device_ids=range(torch.cuda.device_count()))
-        self.optimizer = torch.optim.Adam(params=self.net.parameters(), lr=lr)
-        #self.optimizer = torch.optim.RMSprop(params=self.net.parameters(), lr=lr)
+
+class MyFrame:
+    def __init__(self, net, loss, lr=None, evalmode=False):
+        self.device = config.training.device
+        self.net = net().to(self.device)
+
+        if torch.cuda.device_count() > 1:
+            self.net = torch.nn.DataParallel(self.net)
+
+        self.optimizer = AdamP(
+            params=self.net.parameters(),
+            lr=config.optimizer.params.lr,
+            betas=config.optimizer.params.betas,
+            weight_decay=config.optimizer.params.weight_decay
+        )
         self.loss = loss()
-        self.old_lr = lr
-        if evalmode:
-            for i in self.net.modules():
-                if isinstance(i, nn.BatchNorm2d):
-                    i.eval()
-        
-    def set_input(self, img_batch, mask_batch=None, img_id=None):
-        self.img = img_batch
-        self.mask = mask_batch
-        self.img_id = img_id
-        
-    def test_one_img(self, img):
-        pred = self.net.forward(img)
-        
-        pred[pred>0.5] = 1
-        pred[pred<=0.5] = 0
+        self.use_amp = config.training.mixed_precision and self.device.startswith('cuda')
+        self.scaler = torch.amp.GradScaler(self.device, enabled=self.use_amp)
+        self.accum_steps = config.training.gradient_accumulation_steps
+        self.step_count = 0
 
-        mask = pred.squeeze().cpu().data.numpy()
-        return mask
-    
-    def test_batch(self):
-        self.forward(volatile=True)
-        mask =  self.net.forward(self.img).cpu().data.numpy().squeeze(1)
-        mask[mask>0.5] = 1
-        mask[mask<=0.5] = 0
-        
-        return mask, self.img_id
-    
-    def test_one_img_from_path(self, path):
-        img = cv2.imread(path)
-        img = np.array(img, np.float32)/255.0 * 3.2 - 1.6
-        img = V(torch.Tensor(img).cuda())
-        
-        mask = self.net.forward(img).squeeze().cpu().data.numpy()#.squeeze(1)
-        mask[mask>0.5] = 1
-        mask[mask<=0.5] = 0
-        
-        return mask
-        
-    def forward(self, volatile=False):
-        self.img = V(self.img.cuda(), volatile=volatile)
-        if self.mask is not None:
-            self.mask = V(self.mask.cuda(), volatile=volatile)
-        
-    def optimize(self):
-        self.forward()
+        base_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            self.optimizer,
+            T_max=config.scheduler.params.T_max,
+            eta_min=config.scheduler.params.eta_min
+        )
+
+        if config.scheduler.warmup_scheduler:
+            warmup = torch.optim.lr_scheduler.LinearLR(
+                self.optimizer,
+                start_factor=1.0 / config.scheduler.warmup_multiplier,
+                end_factor=1.0,
+                total_iters=config.scheduler.warmup_epochs
+            )
+            self.scheduler = torch.optim.lr_scheduler.SequentialLR(
+                self.optimizer,
+                schedulers=[warmup, base_scheduler],
+                milestones=[config.scheduler.warmup_epochs]
+            )
+        else:
+            self.scheduler = base_scheduler
+
+        if evalmode:
+            for layer in self.net.modules():
+                if isinstance(layer, nn.BatchNorm2d):
+                    layer.eval()
+
         self.optimizer.zero_grad()
-        pred = self.net.forward(self.img)
-        loss = self.loss(self.mask, pred)
-        loss.backward()
-        self.optimizer.step()
-        return loss.data[0]
-        
+
+    def set_input(self, img_batch, mask_batch=None, img_id=None):
+        self.img = img_batch.to(self.device)
+        self.mask = mask_batch.to(self.device) if mask_batch is not None else None
+        self.img_id = img_id
+
+    def optimize(self):
+        with torch.amp.autocast(self.device, enabled=self.use_amp):
+            pred = self.net(self.img)
+            loss = self.loss(self.mask, pred)
+
+        self.scaler.scale(loss / self.accum_steps).backward()
+        self.step_count += 1
+
+        if self.step_count % self.accum_steps == 0:
+            if config.training.clip_value:
+                self.scaler.unscale_(self.optimizer)
+                torch.nn.utils.clip_grad_norm_(
+                    self.net.parameters(), config.training.clip_value
+                )
+            self.scaler.step(self.optimizer)
+            self.scaler.update()
+            self.optimizer.zero_grad()
+
+        return loss.item()
+
     def save(self, path):
         torch.save(self.net.state_dict(), path)
-        
-    def load(self, path):
-        self.net.load_state_dict(torch.load(path))
-    
-    def update_lr(self, new_lr, mylog, factor=False):
-        if factor:
-            new_lr = self.old_lr / new_lr
-        for param_group in self.optimizer.param_groups:
-            param_group['lr'] = new_lr
 
-        print >> mylog, 'update learning rate: %f -> %f' % (self.old_lr, new_lr)
-        print 'update learning rate: %f -> %f' % (self.old_lr, new_lr)
-        self.old_lr = new_lr
+    def load(self, path):
+        state_dict = torch.load(path, map_location=self.device)
+        if not isinstance(self.net, torch.nn.DataParallel):
+            state_dict = {
+                key.replace('module.', '', 1): value
+                for key, value in state_dict.items()
+            }
+        self.net.load_state_dict(state_dict)
