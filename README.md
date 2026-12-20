@@ -44,9 +44,9 @@ cd MadRacer
 ## Execution
 Main Python file
 The validation process requires `.tif` files.
-python main.py
+`python main.py`
 
 ## Training
-`train.py`
+`python train.py`
 The training and testing datasets must contain both masks and images.
 
