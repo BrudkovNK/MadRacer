@@ -1,31 +1,57 @@
-# MadRoader
+# MadRacer
 
-## Запуск
-```bash
-python main.py path/to/image.tif --weights weights/dinknet34.onnx --output output
-```
+**Topology-oriented road graph extraction from satellite imagery**
 
-Параметры:
-- `--patch` размер патча при нарезке снимка, по умолчанию 512
-- `--threshold` порог бинаризации усреднённых вероятностей, по умолчанию 0.5
-- `--close` размер ядра морфологического закрытия, по умолчанию 5
-- `--open` размер ядра морфологического открытия, по умолчанию 0 (выключено)
+Pipeline for automatic extraction of road networks from high-resolution satellite images.  
+Based on **D-LinkNet34** + combined loss (clDice + Tversky + Focal) + CatBoost post-processing for gap closing and noise removal.
 
-Результат в папке `--output`: `mask.tif`, `skeleton.tif`, `graph.pkl`.
+---
+
+## Features
+
+- Multi-scale patch inference with road-mimicking border padding
+- Topology-aware loss function (clDice + Tversky + Focal)
+- CatBoost models for:
+  - Removing small noisy components
+  - Detecting and closing road gaps
+- Full pipeline: satellite image → segmentation mask → skeleton → road graph
+- Export to mask, skeleton and graph visualization
+
+---
+
+## Pipeline
+
+1. Input GeoTIFF is tiled into overlapping / non-overlapping patches
+2. Each patch is preprocessed (resize + road-mimicking border + normalization)
+3. D-LinkNet34 predicts road probability map
+4. Patches are stitched into a full-resolution mask
+5. Morphological post-processing
+6. Skeletonization + graph construction (`sknw`)
+7. CatBoost removes noise components
+8. CatBoost detects and closes gaps
+9. Final outputs: `mask.png`, `skeleton.png`, `graph.png`
+
+---
+
+## Installation
+
+git clone https://github.com/BrudkovNK/MadRacer.git
+cd MadRacer
+
+# Recommended: create virtual environment
+python -m venv venv
+source venv/bin/activate   # Linux/macOS
+# or
+venv\Scripts\activate      # Windows
+
+pip install -r requirements.txt
 
 ## Зависимости
 `numpy`, `opencv-python`, `onnxruntime` (или `onnxruntime-gpu`), `rasterio`, `scikit-image`, `sknw`
 
-## Файлы
-- `main.py` читает `.tif` окнами, прогоняет патчи через модель, собирает общую маску, строит скелет и граф
-- `preprocessing.py` изменение размера патча (масштабы 512, 768, 1024), добавление рамки, размещение на канвасе 1024x1024, нормализация
-- `postprocessing.py` возврат масок к исходному размеру, слияние масштабов, морфология OpenCV, скелетизация, построение графа
-- `weights/dinknet34.onnx` веса модели
+## Запуск
+python main.py
+В папке validation должны быть tif файлы.
 
-## Пайплайн
-1. Снимок режется на патчи
-2. Каждый патч масштабируется, окружается рамкой и подаётся в модель одним батчем
-3. Вероятности возвращаются к исходному размеру патча, усредняются и бинаризуются
-4. Патчи собираются в одну маску
-5. К маске применяется морфологическое закрытие
-6. По маске строятся скелет и граф дорог
+python main.py
+
