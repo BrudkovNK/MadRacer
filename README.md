@@ -44,8 +44,7 @@ cd MadRacer
 ## Execution
 Main Python file
 The validation process requires `.tif` files.
-
-Main Python file
+python main.py
 
 ## Training
 `train.py`
