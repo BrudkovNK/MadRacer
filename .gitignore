@@ -1,0 +1,27 @@
+# Пример — типичные исключения
+node_modules/
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+train/
+weights/
+predictions/
+holes/
+mask/
+tester/
+test/
+train_small/
+sumbits/
+output/
+test_small/
+synthetic_false_positives/
+*.pt
+*.cbm
+*.zip
+catboost_inf/
+log/
+.idea/
+.vscode/
+*.parquet
